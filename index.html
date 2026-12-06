@@ -95,6 +95,21 @@ header.site{position:sticky;top:0;z-index:60;background:color-mix(in srgb, var(-
 .live-note{border:1px solid var(--gold-deep);background:color-mix(in srgb, var(--gold) 10%, var(--card));border-radius:8px;padding:12px 16px;font-size:.92rem;margin-top:14px}
 @media(max-width:680px){.tv-wrap{height:340px}}
 
+/* live price strip */
+.lp-strip{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;background:#0d1526;border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:0 0 14px;color:#ece7da}
+.lp-live{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;font-weight:700;letter-spacing:.22em;color:var(--gold2)}
+.lp-dot{width:9px;height:9px;border-radius:50%;background:var(--gold);flex:none;animation:lpPulse 1.6s ease-in-out infinite}
+@keyframes lpPulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(201,168,106,.55)}50%{opacity:.5;box-shadow:0 0 0 6px rgba(201,168,106,0)}}
+@media (prefers-reduced-motion: reduce){.lp-dot{animation:none}}
+.lp-price{font-family:Marcellus,serif;font-size:1.9rem;line-height:1;color:var(--gold2)}
+.lp-unit{font-size:.8rem;color:#a9a294}
+.lp-chg{font-size:1rem;font-weight:600}
+.lp-chg.up{color:#8fd694}
+.lp-chg.down{color:#e08a7a}
+.lp-meta{margin-left:auto;text-align:right;font-size:.78rem;color:#a9a294;line-height:1.45}
+.lp-err{color:#e08a7a;font-size:.8rem}
+@media(max-width:680px){.lp-price{font-size:1.55rem}.lp-meta{margin-left:0;text-align:left;width:100%}}
+
 /* sections */
 section.blk{padding-top:64px;padding-bottom:64px}
 .sec-head{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:26px}
@@ -311,6 +326,50 @@ input.markin{width:90px;padding:8px;border-radius:5px;border:1px solid var(--lin
   <section class="blk wrap" id="live-chart" style="padding-bottom:0">
     <div class="sec-head"><div><div class="kick">Live Market Data</div><h2>Live Gold Price</h2></div><div class="rule"></div></div>
     <p style="margin:0 0 16px">Live market chart from TradingView, US dollars per ounce. Use the chart controls to switch to pounds.</p>
+    <div class="lp-strip" id="lpStrip" role="status" aria-label="Live gold price">
+      <span class="lp-live"><span class="lp-dot" aria-hidden="true"></span>LIVE</span>
+      <span class="lp-price num" id="lpPrice">&mdash;</span>
+      <span class="lp-unit">USD / oz</span>
+      <span class="lp-chg num" id="lpChg"></span>
+      <span class="lp-meta">Updated <span class="num" id="lpUpdated">&mdash;</span><br><span class="lp-err" id="lpErr" hidden>Live price unavailable right now, retrying.</span></span>
+    </div>
+    <script>
+    (function(){
+      var priceEl = document.getElementById('lpPrice');
+      var chgEl = document.getElementById('lpChg');
+      var updEl = document.getElementById('lpUpdated');
+      var errEl = document.getElementById('lpErr');
+      function pad(n){ return (n < 10 ? '0' : '') + n; }
+      function refresh(){
+        var ctrl = ('AbortController' in window) ? new AbortController() : null;
+        var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 4000) : null;
+        fetch('https://api.gold-api.com/price/XAU', ctrl ? { signal: ctrl.signal } : {})
+          .then(function(r){ if(!r.ok){ throw new Error('http ' + r.status); } return r.json(); })
+          .then(function(d){
+            if(timer){ clearTimeout(timer); }
+            if(d && typeof d.price === 'number' && isFinite(d.price)){
+              priceEl.textContent = '$' + d.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+            if(d && typeof d.chp === 'number' && isFinite(d.chp)){
+              chgEl.textContent = (d.chp >= 0 ? '+' : '') + d.chp.toFixed(2) + '% today';
+              chgEl.className = 'lp-chg num ' + (d.chp >= 0 ? 'up' : 'down');
+            } else {
+              chgEl.textContent = '';
+              chgEl.className = 'lp-chg num';
+            }
+            var now = new Date();
+            updEl.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+            errEl.hidden = true;
+          })
+          .catch(function(){
+            if(timer){ clearTimeout(timer); }
+            errEl.hidden = false;
+          });
+      }
+      refresh();
+      setInterval(refresh, 5000);
+    })();
+    </script>
     <div class="tv-shell">
       <div class="tv-fallback" id="tvFallback">Live chart needs an internet connection to TradingView.</div>
       <div class="tv-wrap">
